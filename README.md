@@ -1,6 +1,6 @@
 # Credit Control Automation Suite
 
-A collection of Python tools for automating accounts receivable and credit control workflows — from aging analysis to customer risk segmentation to bank reconciliation.
+A collection of Python tools for automating accounts receivable and credit control workflows — from aging analysis to customer risk segmentation to bank and insurance claims reconciliation.
 
 ## Projects Included
 
@@ -22,6 +22,14 @@ Matches bank statement exports to internal ledger entries automatically, flaggin
 **Input:** Bank statement CSV + internal ledger CSV
 **Output:** Reconciliation report with matched, unmatched bank, and unmatched ledger items
 
+### 4. Insurance Claims Reconciliation
+Reconciles hospital billing against an insurer's claim statement and remittance, then classifies every outstanding line (co-pay, clinical, eligibility, consultation limit, documents, duplicates) into a status, comment and responsibility using configurable business rules. It flags anything uncertain rather than guessing. Built from a real 940-invoice outpatient reconciliation. When the tool says "insurer to pay", it matched the final reviewed decision 99% of the time.
+
+**Input:** Hospital export + insurer statement + remittance (or an existing recon to action)
+**Output:** Excel workbook with summary pivot, actioned recon and line-by-line breakdown sheets
+
+See [`insurance_claims_recon/`](insurance_claims_recon/README.md).
+
 ## How to Run
 
 ```bash
@@ -35,6 +43,9 @@ python customer_risk_segmentation.py
 
 # Bank Reconciliation
 python bank_reconciliation.py
+
+# Insurance Claims Reconciliation
+cd insurance_claims_recon && python sample_data/generate_sample_data.py && python claims_recon.py match --hospital sample_data/hospital_export.csv --statement sample_data/insurer_statement.csv --remittance sample_data/remittance.csv
 ```
 
 Each script outputs Excel reports and PNG charts.

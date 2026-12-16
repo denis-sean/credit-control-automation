@@ -1,0 +1,5 @@
+output/
+*.xlsx
+__pycache__/
+.pytest_cache/
+config/*local*.json

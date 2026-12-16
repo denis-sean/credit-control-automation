@@ -1,0 +1,74 @@
+# Insurance Claims Reconciliation
+
+Reconciles what a hospital billed a medical insurer against what the insurer loaded and paid, then turns every outstanding line into an action: a status, a comment, and who is responsible for it (the insurer or the hospital).
+
+Built from a real 940-invoice outpatient rejected-claims reconciliation and generalised so it works for any insurer. The business rules live in `config/rules.json`, so you change the rules without touching the code.
+
+## The problem
+
+Insurer remittances arrive with short payments and free-text rejection remarks. The same reason gets written many different ways ("CO-PAY", "KES 500.0 being a co-pay", "copay ksh.500 applies"). A credit controller then has to work out invoice by invoice:
+
+- Was the money actually received, and under which EFT?
+- Was the claim loaded for less than we billed?
+- Is the rejection valid? For example, was the co-pay already deducted at billing, or was the patient eligible on the day?
+- Who acts next: the insurer (pay the balance) or the hospital (care manager, dispatch, billing)?
+
+Doing this by hand takes about 2–3 minutes per invoice. This tool does the mechanical part and leaves people only the judgement calls.
+
+## Two ways in
+
+| Mode | Input | Use when |
+|---|---|---|
+| `match` | Hospital billing export + insurer claim statement + remittance | Starting from scratch |
+| `classify` | An existing reconciliation with insurer remarks (Excel/CSV) | Someone hands you a recon to clean and action |
+
+## What it does
+
+1. **Matches** hospital invoices to the insurer statement on invoice number. When that fails, it falls back to member + date + amount, keeping one match per line so nothing is double-counted (the JOIN fan-out problem from my [SQL reconciliation engine](https://github.com/denis-sean/sql-python-reconciliation-engine)).
+2. **Totals payments** from the remittance using the net amount paid, and keeps every EFT number and date as evidence.
+3. **Buckets each invoice**: fully paid, underpaid, overpaid, paid more than once, unpaid, or not on the insurer statement. Insurer-only payments get their own sheet.
+4. **Classifies the remark** through a configurable remark map: co-pay, clinical, eligibility, consultation limit, documents, duplicate, no approval, deductible, and so on.
+5. **Applies the business rules**. For example:
+   - The co-pay applies only to the consultation, and its amount is read from the scheme name. If total invoice minus credit voucher equals the co-pay, it was already deducted, so the insurer pays.
+   - Biometric or waiting-period rejections: eligibility was confirmed at the point of service, so the insurer pays.
+   - A specialist consultation is 4,500 (general 2,200). Anything paid below the rate minus co-pay is an underpayment.
+   - A duplicate is only treated as real if another invoice exists with the same member, date and amount.
+6. **Flags rather than guesses**. Unknown remarks, co-pays that don't tie, and possible duplicates are highlighted, and a note explains why.
+7. **Reports** to Excel: a summary pivot (outstanding by status × responsibility, and by branch × year), the full recon, and line-by-line breakdown sheets for every status and variance type.
+
+## Run it
+
+```bash
+pip install pandas openpyxl pytest
+python sample_data/generate_sample_data.py          # synthetic data, no real patients
+
+python claims_recon.py match \
+  --hospital sample_data/hospital_export.csv \
+  --statement sample_data/insurer_statement.csv \
+  --remittance sample_data/remittance.csv \
+  --out output/claims_recon.xlsx
+
+# action an existing recon: map your column headers once in a JSON file
+python claims_recon.py classify --recon my_recon.xlsx --sheet RECON \
+  --columns config/columns_example.json --out output/actioned.xlsx
+
+python -m pytest -q                                  # totals tie + rule checks
+```
+
+## Results on the real reconciliation
+
+I ran `classify` on the original 940-invoice file and compared it with the final decisions after manual review:
+
+- When the tool said **"insurer to pay"**, it matched the final decision **99% of the time** (518 of 523).
+- Overall agreement was **66%**. Most of the difference is expected. A person found approvals, co-pay receipts or documents in the hospital's shared folders, then moved lines the tool had rightly sent for review (clinical, co-pay to confirm, dispatch) over to "insurer to pay".
+- The tool cuts manual work to the lines that genuinely need a person.
+
+## Adapting it
+
+- **New wording from an insurer**: add a line to `remark_map` in `config/rules.json`.
+- **Different status names or rates**: edit `status`, `comments` and `consultation_rates`.
+- **Different file layout**: copy `config/columns_example.json` and map your headers.
+
+## Data privacy
+
+Everything in `sample_data/` is randomly generated. No real patients, member numbers, invoices or payments are in this repository. Run the tool on real files locally, and keep `output/` and real exports out of version control (see `.gitignore`).

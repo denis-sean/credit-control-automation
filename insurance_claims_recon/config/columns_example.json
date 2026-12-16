@@ -1,0 +1,13 @@
+{
+  "invoice_no": "Invoice",
+  "patient_name": "Patient Name",
+  "member_no": "Membership Number",
+  "invoice_date": "Invoice Date",
+  "scheme": "Scheme",
+  "total_invoice": "Total Invoice Amount",
+  "credit_voucher": "Credit Voucher Amount",
+  "outstanding": "Outstanding Amount",
+  "paid": "PAID AMOUNT",
+  "remark": "Remarks",
+  "portal_status": "Portal Status"
+}

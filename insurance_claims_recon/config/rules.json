@@ -1,0 +1,97 @@
+{
+  "_about": "Business rules for the insurance claims reconciliation tool. Edit this file, not the code, when a rule changes. Patterns are case-insensitive regular expressions.",
+  "labels": {
+    "insurer": "INSURER",
+    "hospital": "HOSPITAL"
+  },
+  "branch_map": {
+    "20": "Main Hospital",
+    "11": "Branch A",
+    "13": "Branch B"
+  },
+  "tolerance": 0.5,
+  "consultation_rates": {
+    "specialist": 4500,
+    "general": 2200
+  },
+  "copay_patterns": [
+    "copay\\s*(\\d+(?:\\.\\d+)?)\\s*(k)?",
+    "(\\d+(?:\\.\\d+)?)\\s*(k)?\\s*copay",
+    "\\)\\s*(\\d+(?:\\.\\d+)?)\\s*(k)?\\b"
+  ],
+  "remark_map": [
+    {
+      "theme": "Paid",
+      "pattern": "^\\s*paid\\s*$|paid as billed"
+    },
+    {
+      "theme": "Deductible",
+      "pattern": "soap|shampoo|sunscreen|personal item|toiletr"
+    },
+    {
+      "theme": "Clinical",
+      "pattern": "not payable|non.?payable|not covered|not in line|over.?prescri|over.?investigation|overuse of lab|supplement|vaccine|kepi|miscellaneous costs|probiotic|lozenge|mouthwash|needles|contracept|std screening|no indication|not indicated|not justified|unwarranted|no medication administered"
+    },
+    {
+      "theme": "Copay",
+      "pattern": "co.?pay|co-payment|copayment|member contribution"
+    },
+    {
+      "theme": "Consultation",
+      "pattern": "consultation limit|^\\s*consultation\\W*$"
+    },
+    {
+      "theme": "Eligibility",
+      "pattern": "biometric|finger|waiting period|qualifying period|inadequate balance|adequate balance"
+    },
+    {
+      "theme": "Policy",
+      "pattern": "policy lapsed|lapsed|suspended|wrong policy|inactive member"
+    },
+    {
+      "theme": "Duplicate",
+      "pattern": "duplicate|double charge"
+    },
+    {
+      "theme": "Documents",
+      "pattern": "no documents|not attached|missing|wrong document|mismatched document|wrong claim|incomplete|not signed|not found|not loaded"
+    },
+    {
+      "theme": "No approval",
+      "pattern": "no approval|no authori[sz]ation|preauthori[sz]ed|share approval"
+    },
+    {
+      "theme": "Discount",
+      "pattern": "discount not applied"
+    },
+    {
+      "theme": "Billing error",
+      "pattern": "negative amount|billed \\d+"
+    }
+  ],
+  "status": {
+    "insurer_to_pay": "Insurer to pay",
+    "copay_not_collected": "Copay not collected",
+    "clinical_review": "Clinical Review",
+    "no_approval": "No approval",
+    "deductibles": "Deductibles",
+    "dispatch": "Dispatch",
+    "not_billed": "Not billed on portal",
+    "duplicate": "Duplicate Invoice",
+    "allocation": "Allocation Issue",
+    "review": "Review"
+  },
+  "comments": {
+    "copay_deducted": "Copay already deducted. Insurer to pay.",
+    "copay_not_coll": "Copay not collected. Confirm in system.",
+    "eligible": "Patient was eligible at the point of service. Insurer to pay.",
+    "consult_under": "Amount underpaid. Consultation at {rate:,.0f}. Insurer to pay balance.",
+    "clinical": "Clinical rejection. Care manager to advise.",
+    "no_approval": "No approval in shared folder. To confirm.",
+    "deductible": "Non-payable personal item. Patient to pay.",
+    "dispatch": "Dispatch team to confirm.",
+    "not_loaded": "Not found on insurer statement. Confirm submission.",
+    "no_duplicate": "No duplicate on the invoice. Insurer to pay.",
+    "possible_dup": "Possible duplicate of invoice {twin} (same member, date and amount). Check before claiming."
+  }
+}
