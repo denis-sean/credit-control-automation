@@ -394,6 +394,31 @@ def load_existing(path: Path, sheet: str | None, colmap: dict) -> pd.DataFrame:
     return df
 
 
+def load_raw(hospital, statement, remittance, rules_path):
+    """Clean raw files of any layout into the shapes match() expects."""
+    from clean_statements import Cleaner, read_any
+    cl = Cleaner(rules_file=rules_path)
+
+    def one(path):
+        sheets = read_any(Path(path))
+        biggest = max(sheets.values(), key=len)  # the data sheet, not a cover sheet
+        return cl.clean(biggest, source=Path(path).name)
+
+    h, st, rm = one(hospital), one(statement), one(remittance)
+    h = h.assign(member_no=h.get("member_key", h.get("member_no")))
+    if "total_invoice" not in h or h["total_invoice"].isna().all():
+        h["total_invoice"] = h["credit_voucher"]
+    st = st.assign(member_no=st.get("member_key", ""),
+                   loaded_amount=st["loaded_amount"] if "loaded_amount" in st else st.get("credit_voucher"),
+                   portal_status=st.get("portal_status", ""), remark=st.get("remark", ""))
+    rm = rm.rename(columns={"paid": "amount_paid", "remark": "reason"})
+    for c, d in (("reason", ""), ("transfer_number", ""), ("payment_date", pd.NaT)):
+        if c not in rm:
+            rm[c] = d
+    rm = rm[rm["amount_paid"].notna()]
+    return h, st, rm
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rules", default=str(DEFAULT_RULES), help="rules JSON (default config/rules.json)")
@@ -403,6 +428,8 @@ def main(argv=None):
     m.add_argument("--statement", required=True)
     m.add_argument("--remittance", required=True)
     m.add_argument("--out", default="output/claims_recon.xlsx")
+    m.add_argument("--raw", action="store_true",
+                   help="inputs are raw insurer/ledger files in any layout: clean them first (clean_statements.py)")
     c = sub.add_parser("classify", help="action an existing recon")
     c.add_argument("--recon", required=True)
     c.add_argument("--sheet", default=None)
@@ -412,8 +439,12 @@ def main(argv=None):
     rules = Rules(Path(a.rules))
 
     if a.mode == "match":
-        rd = lambda p: pd.read_csv(p, parse_dates=[c for c in ("invoice_date", "payment_date") if c in pd.read_csv(p, nrows=0).columns])
-        recon, ins_only = match(rd(a.hospital), rd(a.statement), rd(a.remittance), rules)
+        if a.raw:
+            h, st, rm = load_raw(a.hospital, a.statement, a.remittance, a.rules)
+        else:
+            rd = lambda p: pd.read_csv(p, parse_dates=[c for c in ("invoice_date", "payment_date") if c in pd.read_csv(p, nrows=0).columns])
+            h, st, rm = rd(a.hospital), rd(a.statement), rd(a.remittance)
+        recon, ins_only = match(h, st, rm, rules)
         res = write_report(classify(recon, rules), Path(a.out), ins_only)
     else:
         colmap = json.loads(Path(a.columns).read_text())

@@ -70,3 +70,44 @@ def test_clinical_goes_to_review():
 def test_unknown_remark_is_flagged_not_guessed():
     r = _one(remark="Something nobody has seen before")
     assert r.status == RULES.status["review"] and r.review
+
+
+# ---------------------------------------------------------------- cleaner
+from clean_statements import Cleaner
+
+
+def _messy():
+    rows = [
+        ["INSURER LTD - REMITTANCE ADVICE", None, None, None, None, None],
+        ["Provider: Sample Hospital", None, None, None, None, None],
+        [None, None, None, None, None, None],
+        ["Claimant Name", "Invoice No.", "Treatment Date", "Invoiced Amount", "Amount Paid", "Reason for Rejection"],
+        ["  amani SAMPLE ", "20241234567.0", "05/03/2024", "KES 4,500.00", "3,000", "CONSULTATION   LIMIT;CONSULTATION LIMIT"],
+        ["Baraka Demo", "ref 2023 7654321 / 20237654321", "2023-11-02", "2,200", "(200)", None],
+        ["Claimant Name", "Invoice No.", "Treatment Date", "Invoiced Amount", "Amount Paid", "Reason for Rejection"],
+        [None, None, None, None, None, None],
+        ["Eshe Fictus", "11259990001", "01/02/2025", "1,000", "1,000", ""],
+        ["Eshe Fictus", "11259990001", "01/02/2025", "1,000", "1,000", ""],
+        ["TOTAL", None, None, "8,700", "4,800", None],
+    ]
+    return pd.DataFrame(rows, dtype=object)
+
+
+def test_cleaner_finds_header_and_drops_noise():
+    out = Cleaner().clean(_messy(), "messy")
+    assert len(out) == 4, "title, blank, repeated header and total rows dropped; duplicate lines kept"
+    assert list(out["invoice_no"]) == ["20241234567", "20237654321", "11259990001", "11259990001"]
+    assert out["invoice_valid"].all()
+
+
+def test_cleaner_fixes_values():
+    out = Cleaner().clean(_messy(), "messy")
+    assert out.loc[0, "credit_voucher"] == 4500 and out.loc[1, "paid"] == -200
+    assert out.loc[0, "invoice_date"] == pd.Timestamp(2024, 3, 5), "dates read day first"
+    assert out.loc[0, "patient_name"] == "amani SAMPLE"
+    assert out.loc[0, "remark"] == "CONSULTATION LIMIT", "repeated phrases collapsed"
+
+
+def test_cleaner_flags_duplicates_instead_of_dropping():
+    out = Cleaner().clean(_messy(), "messy")
+    assert out["clean_note"].str.contains("Exact duplicate").sum() == 2

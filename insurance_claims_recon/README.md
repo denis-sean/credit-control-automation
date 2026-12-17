@@ -15,6 +15,27 @@ Insurer remittances arrive with short payments and free-text rejection remarks. 
 
 Doing this by hand takes about 2–3 minutes per invoice. This tool does the mechanical part and leaves people only the judgement calls.
 
+## Step 0: clean any statement (`clean_statements.py`)
+
+Every insurer sends a different layout: logos and titles above the header, `KES 4,500.00` as text, totals in the middle, repeated headers on every page, invoice numbers as `2024xxxxxxx.0` or buried in a reference field. The cleaner reshapes any of these into one standard set of columns, the same shape as the hospital system ledger:
+
+- It finds the real header row and recognises columns by name. Synonyms live in `config/columns.json`, so adding a new insurer layout means adding a word, not code.
+- It drops blank rows, repeated headers and total rows.
+- It normalises invoice numbers. It recovers the hospital invoice (branch + year + serial) from text, and flags anything not in hospital format, so those lines can be matched on member, date and amount instead.
+- It parses amounts (commas, currency, brackets as negatives) and dates (day first).
+- It builds a member key so `B/0118/02`, `B-0118-02` and `B0118 02` match.
+- It collapses messy remarks.
+- It **flags** exact duplicate lines rather than deleting them. In a remittance that can be a real double payment.
+- It writes every change to a **Cleaning log** sheet.
+
+```bash
+python clean_statements.py any_statement.xlsx another.csv --out output/cleaned.xlsx
+# or clean and reconcile in one go:
+python claims_recon.py match --raw --hospital ledger.xlsx --statement insurer_statement.xlsx --remittance remittance.xlsx
+```
+
+On the real files (a 13,752-line ledger export and a 65,218-line remittance), cleaning and matching from raw took under a minute. It cleared 77% of ledger invoices as fully paid automatically, and every remaining shilling landed in a bucket with a reason.
+
 ## Two ways in
 
 | Mode | Input | Use when |
@@ -52,7 +73,7 @@ python claims_recon.py match \
 python claims_recon.py classify --recon my_recon.xlsx --sheet RECON \
   --columns config/columns_example.json --out output/actioned.xlsx
 
-python -m pytest -q                                  # totals tie + rule checks
+python -m pytest -q                                  # totals tie, rule checks, cleaner on a messy statement
 ```
 
 ## Results on the real reconciliation

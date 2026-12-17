@@ -1,0 +1,25 @@
+{
+  "_about": "Header synonyms used to recognise columns in any insurer statement, remittance, recon or hospital ledger export. Matching ignores case, spaces, dots and underscores. Add a synonym when a new layout appears.",
+
+  "invoice_no":      ["invoice", "invoice number", "invoice no", "inv no", "invoiceef", "invoice ref", "provider invoice", "provider invoice no", "bill no", "claim invoice", "hospital invoice no"],
+  "claim_ref":       ["claim no", "claim number", "claim id", "refrence number", "reference number", "claim ref", "visit no"],
+  "invoice_date":    ["invoice date", "billing date", "treatment date", "date of service", "service date", "visit date", "claim date", "admission date"],
+  "member_no":       ["member number", "membership number", "member no", "membership no", "member id", "card no", "policy number", "principal no"],
+  "patient_name":    ["patient name", "claimant name", "beneficiary", "member name", "patient"],
+  "scheme":          ["scheme", "scheme name", "corporate", "policy name", "company"],
+  "benefit":         ["benefit description", "benefit", "product", "cover"],
+  "total_invoice":   ["total invoice amount", "gross amount", "total amount", "bill amount"],
+  "credit_voucher":  ["credit voucher amount", "amount", "invoiced amount", "claimed amount", "amount claimed", "billed amount", "claim amount"],
+  "loaded_amount":   ["loaded amount", "amount loaded", "approved amount", "settled amount", "assessed amount"],
+  "inadmissible":    ["inadmissible amount", "rejected amount", "amount rejected", "disallowed amount", "deduction"],
+  "wht":             ["whtamount", "wht amount", "withholding tax", "wht"],
+  "paid":            ["amount paid", "paid amount", "net paid", "net amount", "payment amount", "amount payable"],
+  "outstanding":     ["outstanding amount", "balance", "outstanding", "amount due"],
+  "remark":          ["remarks", "remark", "reason for rejection", "rejection reason", "reason", "comments", "decline reason"],
+  "remark2":         ["reason for rejection2", "remarks 2", "additional remarks"],
+  "transfer_number": ["transfernumber", "transfer number", "eft no", "eft number", "cheque no", "payment ref", "payment reference", "voucher no"],
+  "payment_date":    ["paymentdate", "payment date", "eft date", "date paid", "cheque date"],
+  "portal_status":   ["slade status", "status", "claim status", "portal status"],
+  "service_point":   ["service point", "department", "clinic"],
+  "file_no":         ["patient file no", "file no", "op no", "mrn"]
+}
