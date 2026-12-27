@@ -54,7 +54,7 @@ On the real files (a 13,752-line ledger export and a 65,218-line remittance), cl
    - Biometric or waiting-period rejections: eligibility was confirmed at the point of service, so the insurer pays.
    - A specialist consultation is 4,500 (general 2,200). Anything paid below the rate minus co-pay is an underpayment.
    - A duplicate is only treated as real if another invoice exists with the same member, date and amount.
-   - **Discounts:** the insurer's prompt-payment discount should be 5% of the credit voucher (after copay), not the gross bill. A discount worked out on the gross is split into two lines: the correct part stays with the hospital and the excess goes back to the insurer, so totals still tie. Other rates are flagged.
+   - **Discounts (per insurer):** only insurers with a rate in `config/rules.json` get this check (for now only Jubilee, at 5%; run with `--insurer jubilee`). The discount should be that rate of the credit voucher (after copay), not the gross bill. A discount worked out on the gross is split into two lines: the correct part stays with the hospital and the excess goes back to the insurer, so totals still tie. Other rates are flagged.
    - **Current balance:** if a refreshed balance from the hospital system shows nil, the invoice is **Fully Settled**. A remittance that pays the credit voucher in full is **Fully Paid Allocate**, meaning the cash is in, so allocate it.
 6. **Flags rather than guesses**. Unknown remarks, co-pays that don't tie, and possible duplicates are highlighted, and a note explains why.
 7. **Reports** to Excel: a summary pivot (outstanding by status × responsibility, and by branch × year), the full recon, and line-by-line breakdown sheets for every status and variance type.
@@ -75,7 +75,7 @@ python claims_recon.py match \
 python claims_recon.py classify --recon my_recon.xlsx --sheet RECON \
   --columns config/columns_example.json --out output/actioned.xlsx
 
-python -m pytest -q                                  # 14 tests: totals tie, rules, discount split, cleaner
+python -m pytest -q                                  # 15 tests: totals tie, rules, discount split, cleaner
 ```
 
 ## Results on the real reconciliation

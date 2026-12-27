@@ -111,8 +111,10 @@
     "discount_odd": "Discount not {rate} of CV. Check rate."
   },
   "discount": {
-    "_about": "Prompt-payment discount the insurer may take. It should be a rate of the credit voucher (after copay), not of the gross invoice.",
-    "rate": 0.05,
+    "_about": "Prompt-payment discount, per insurer, as a rate of the credit voucher (after copay), not the gross bill. Only insurers listed here get the discount check; add others once their discount terms are confirmed.",
+    "rates": {
+      "jubilee": 0.05
+    },
     "base": "credit_voucher"
   }
 }

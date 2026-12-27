@@ -57,7 +57,13 @@ class Rules:
         self.branch_map = self.raw["branch_map"]
         self.copay_res = [re.compile(p, re.I) for p in self.raw["copay_patterns"]]
         self.remark_map = [(m["theme"], re.compile(m["pattern"], re.I)) for m in self.raw["remark_map"]]
-        self.disc_rate = float(self.raw.get("discount", {}).get("rate", 0.05))
+        self.disc_rates = {k.lower(): float(v) for k, v in self.raw.get("discount", {}).get("rates", {}).items()}
+        self.insurer = None   # set from --insurer
+        self.disc_rate = None
+
+    def set_insurer(self, name):
+        self.insurer = (name or "").strip().lower() or None
+        self.disc_rate = self.disc_rates.get(self.insurer) if self.insurer else None
         self.as_at = self.raw.get("as_at", "the latest statement")
 
     def scheme_copay(self, scheme) -> float | None:
@@ -221,9 +227,9 @@ def classify(recon: pd.DataFrame, rules: Rules) -> pd.DataFrame:
         flags = []
         status = resp = comment = None
 
-        disc = money(r.get("discount"))
         rate = rules.disc_rate
-        right_disc = round(rate * cv, 2)
+        disc = money(r.get("discount")) if rate else 0.0   # no agreed discount for this insurer: skip the check
+        right_disc = round((rate or 0) * cv, 2)
         cur = r.get("current_outstanding")
         settled_now = cur is not None and not (isinstance(cur, float) and pd.isna(cur)) and abs(money(cur)) <= tol
         if settled_now:
@@ -466,6 +472,8 @@ def load_raw(hospital, statement, remittance, rules_path):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rules", default=str(DEFAULT_RULES), help="rules JSON (default config/rules.json)")
+    ap.add_argument("--insurer", default=None,
+                    help="insurer name, e.g. jubilee: turns on that insurer's discount check if it has a rate in the rules")
     sub = ap.add_subparsers(dest="mode", required=True)
     m = sub.add_parser("match", help="from scratch: hospital export + insurer statement + remittance")
     m.add_argument("--hospital", required=True)
@@ -481,6 +489,7 @@ def main(argv=None):
     c.add_argument("--out", default="output/claims_recon_actioned.xlsx")
     a = ap.parse_args(argv)
     rules = Rules(Path(a.rules))
+    rules.set_insurer(a.insurer)
 
     if a.mode == "match":
         if a.raw:

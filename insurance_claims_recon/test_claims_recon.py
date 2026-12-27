@@ -114,12 +114,24 @@ def test_cleaner_flags_duplicates_instead_of_dropping():
 
 
 # ---------------------------------------------------------------- discounts and current balances
+def _with_insurer(name):
+    RULES.set_insurer(name)
+
+
+def test_discount_ignored_for_insurer_without_rate():
+    _with_insurer("other")
+    r = _one(remark="", total_invoice=2000, credit_voucher=1500, paid=1425, outstanding=75, discount=75)
+    assert r.status != RULES.status["discount"]
+
+
 def test_correct_discount_on_cv():
+    _with_insurer("jubilee")
     r = _one(remark="", total_invoice=2000, credit_voucher=1500, paid=1425, outstanding=75, discount=75)
     assert r.status == RULES.status["discount"] and r.responsibility == RULES.labels["hospital"]
 
 
 def test_discount_on_gross_is_split_and_totals_tie():
+    _with_insurer("jubilee")
     base = dict(invoice_key="2024000002", scheme="X Copay 500", total_invoice=2000, credit_voucher=1500,
                 paid=1400, outstanding=100, discount=100, remark="", payment_bucket="Underpaid")
     out = cr.classify(pd.DataFrame([base]), RULES)
