@@ -79,7 +79,14 @@
     "not_billed": "Not billed on portal",
     "duplicate": "Duplicate Invoice",
     "allocation": "Allocation Issue",
-    "review": "Review"
+    "review": "Review",
+    "fully_paid_allocate": "Fully Paid Allocate",
+    "fully_settled": "Fully Settled",
+    "discount": "Discount",
+    "discount_on_gross": "Discount on gross",
+    "overpaid": "Overpaid",
+    "underpaid": "Underpaid",
+    "not_paid": "Insurer to pay"
   },
   "comments": {
     "copay_deducted": "Copay already deducted. Insurer to pay.",
@@ -92,6 +99,20 @@
     "dispatch": "Dispatch team to confirm.",
     "not_loaded": "Not found on insurer statement. Confirm submission.",
     "no_duplicate": "No duplicate on the invoice. Insurer to pay.",
-    "possible_dup": "Possible duplicate of invoice {twin} (same member, date and amount). Check before claiming."
+    "possible_dup": "Possible duplicate of invoice {twin} (same member, date and amount). Check before claiming.",
+    "fully_paid": "Fully paid in remittance. Allocate payment.",
+    "fully_settled": "Fully settled in system as at {date}.",
+    "overpaid": "Overpaid by {x}. Check excess before allocating.",
+    "underpaid": "Underpaid by {x}. Insurer to pay balance.",
+    "not_paid": "Not yet paid. Insurer to pay.",
+    "discount_ok": "Fully paid less {rate} discount of {x}.",
+    "discount_correct": "Correct {rate} discount on CV.",
+    "discount_gross": "Discount taken on gross, not CV. Insurer to refund {x}.",
+    "discount_odd": "Discount not {rate} of CV. Check rate."
+  },
+  "discount": {
+    "_about": "Prompt-payment discount the insurer may take. It should be a rate of the credit voucher (after copay), not of the gross invoice.",
+    "rate": 0.05,
+    "base": "credit_voucher"
   }
 }

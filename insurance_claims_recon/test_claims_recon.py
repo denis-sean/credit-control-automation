@@ -111,3 +111,25 @@ def test_cleaner_fixes_values():
 def test_cleaner_flags_duplicates_instead_of_dropping():
     out = Cleaner().clean(_messy(), "messy")
     assert out["clean_note"].str.contains("Exact duplicate").sum() == 2
+
+
+# ---------------------------------------------------------------- discounts and current balances
+def test_correct_discount_on_cv():
+    r = _one(remark="", total_invoice=2000, credit_voucher=1500, paid=1425, outstanding=75, discount=75)
+    assert r.status == RULES.status["discount"] and r.responsibility == RULES.labels["hospital"]
+
+
+def test_discount_on_gross_is_split_and_totals_tie():
+    base = dict(invoice_key="2024000002", scheme="X Copay 500", total_invoice=2000, credit_voucher=1500,
+                paid=1400, outstanding=100, discount=100, remark="", payment_bucket="Underpaid")
+    out = cr.classify(pd.DataFrame([base]), RULES)
+    assert len(out) == 2, "one invoice becomes two lines"
+    hosp, ins = out.iloc[0], out.iloc[1]
+    assert hosp.responsibility_amount == 75 and hosp.responsibility == RULES.labels["hospital"]
+    assert ins.responsibility_amount == 25 and ins.status == RULES.status["discount_on_gross"]
+    assert out["responsibility_amount"].sum() == 100
+
+
+def test_nil_current_balance_is_fully_settled():
+    r = _one(current_outstanding=0)
+    assert r.status == RULES.status["fully_settled"] and r.responsibility == RULES.labels["hospital"]

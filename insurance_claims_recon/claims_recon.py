@@ -57,6 +57,8 @@ class Rules:
         self.branch_map = self.raw["branch_map"]
         self.copay_res = [re.compile(p, re.I) for p in self.raw["copay_patterns"]]
         self.remark_map = [(m["theme"], re.compile(m["pattern"], re.I)) for m in self.raw["remark_map"]]
+        self.disc_rate = float(self.raw.get("discount", {}).get("rate", 0.05))
+        self.as_at = self.raw.get("as_at", "the latest statement")
 
     def scheme_copay(self, scheme) -> float | None:
         """Read the copay written into a scheme name, e.g. 'Copay 500', '... 1k'."""
@@ -135,6 +137,8 @@ def match(hospital: pd.DataFrame, statement: pd.DataFrame, remittance: pd.DataFr
         eft_refs=("eft_ref", "; ".join),
         remittance_reason=("reason", lambda s: "; ".join(sorted({str(x).strip(" :") for x in s.dropna() if str(x).strip(" :")}))),
     ).reset_index()
+    if "discount" in rm.columns:   # the insurer's prompt-payment discount, if the remittance shows it
+        rm_agg = rm_agg.merge(rm.groupby("invoice_key")["discount"].sum().rename("discount").reset_index(), on="invoice_key", how="left")
 
     # Statement: one row per invoice. If an invoice appears twice keep the first
     # and say so (the fan-out trap: a naive join would double-count it).
@@ -208,6 +212,7 @@ def classify(recon: pd.DataFrame, rules: Rules) -> pd.DataFrame:
                     twin_of[k] = next(o for o in keys if o != k)
 
     out = {k: [] for k in ("theme", "status", "responsibility", "comment", "review")}
+    splits = []   # (row position, hospital amount, insurer amount) for discounts taken on the gross
     for _, r in df.iterrows():
         theme = rules.theme(r.get("remark"))
         total, cv, paid, outst = money(r.get("total_invoice")), money(r.get("credit_voucher")), money(r.get("paid")), money(r.get("outstanding"))
@@ -216,11 +221,32 @@ def classify(recon: pd.DataFrame, rules: Rules) -> pd.DataFrame:
         flags = []
         status = resp = comment = None
 
-        if outst <= tol:
-            status, resp, comment = "Settled", L["insurer"], "Fully paid." if abs(outst) <= tol else f"Overpaid by {-outst:,.2f}. Check allocation."
-            if outst < -tol:
-                status, resp = S["allocation"], L["hospital"]
-                flags.append("Overpayment: check allocation / refund.")
+        disc = money(r.get("discount"))
+        rate = rules.disc_rate
+        right_disc = round(rate * cv, 2)
+        cur = r.get("current_outstanding")
+        settled_now = cur is not None and not (isinstance(cur, float) and pd.isna(cur)) and abs(money(cur)) <= tol
+        if settled_now:
+            # balance is nil in the hospital system today: closed on our side
+            status, resp, comment = S["fully_settled"], L["hospital"], C["fully_settled"].format(date=rules.as_at)
+        elif outst <= tol:
+            if abs(outst) <= tol:
+                status, resp, comment = S["fully_paid_allocate"], L["hospital"], C["fully_paid"]
+            else:
+                status, resp, comment = S["overpaid"], L["hospital"], C["overpaid"].format(x=f"{-outst:,.2f}")
+                flags.append("Paid more than the credit voucher: check excess before allocating.")
+        elif disc and abs(outst - disc) <= tol:
+            pct = f"{rate:.0%}"
+            if abs(disc - right_disc) <= tol:
+                status, resp, comment = S["discount"], L["hospital"], C["discount_ok"].format(rate=pct, x=f"{disc:,.2f}")
+            elif total > cv + tol and abs(disc - rate * total) <= tol:
+                # discount worked out on the gross bill: split into the correct part and the excess
+                excess = round(disc - right_disc, 2)
+                splits.append((len(out["theme"]), right_disc, excess))
+                status, resp, comment = S["discount"], L["hospital"], C["discount_correct"].format(rate=pct)
+            else:
+                status, resp, comment = S["discount"], L["hospital"], C["discount_odd"].format(rate=pct)
+                flags.append("Discount is not the agreed rate of the credit voucher or the gross: check the rate.")
         elif theme == "Copay":
             if copay is None:
                 flags.append("No copay amount in scheme name: confirm the scheme's copay.")
@@ -275,6 +301,8 @@ def classify(recon: pd.DataFrame, rules: Rules) -> pd.DataFrame:
                 comment += f" Insurer loaded {loaded:,.2f} vs {cv:,.2f} billed."
             else:
                 status, resp = S["insurer_to_pay"], L["insurer"]
+        elif paid <= tol and r.get("payment_bucket") == "Unpaid" and theme in ("No remark", "Other"):
+            status, resp, comment = S["not_paid"], L["insurer"], C["not_paid"]
         elif r.get("payment_bucket") == "Not on insurer statement":
             status, resp, comment = S["dispatch"], L["hospital"], C["not_loaded"]
         else:
@@ -292,6 +320,22 @@ def classify(recon: pd.DataFrame, rules: Rules) -> pd.DataFrame:
 
     for k, v in out.items():
         df[k] = v
+    df["responsibility_amount"] = df["outstanding"].clip(lower=0)
+    if splits:
+        df = df.reset_index(drop=True)
+        extra = []
+        for pos, hosp, ins in splits:
+            df.loc[pos, "responsibility_amount"] = hosp
+            line = df.loc[pos].copy()
+            line["status"], line["responsibility"] = S["discount_on_gross"], L["insurer"]
+            line["comment"] = C["discount_gross"].format(x=f"{ins:,.2f}")
+            line["responsibility_amount"] = ins
+            line["split_of"] = df.loc[pos, "invoice_key"]
+            extra.append((pos, line))
+        rows = [df.loc[[i]] for i in range(len(df))]
+        for pos, line in sorted(extra, key=lambda x: -x[0]):
+            rows.insert(pos + 1, line.to_frame().T)   # split line sits directly under its invoice
+        df = pd.concat(rows, ignore_index=True)
     bys = df["invoice_key"].map(lambda k: branch_year(k, rules))
     df["branch"] = [b for b, _ in bys]
     df["year"] = [y for _, y in bys]
@@ -302,9 +346,9 @@ def classify(recon: pd.DataFrame, rules: Rules) -> pd.DataFrame:
 # Output
 # --------------------------------------------------------------------------
 RECON_COLS = ["invoice_key", "branch", "year", "invoice_date", "patient_name", "member_no", "scheme",
-              "total_invoice", "credit_voucher", "loaded_amount", "paid", "outstanding",
+              "total_invoice", "credit_voucher", "loaded_amount", "paid", "discount", "outstanding", "current_outstanding",
               "payment_bucket", "portal_status", "remark", "theme",
-              "comment", "status", "responsibility", "review", "eft_refs"]
+              "comment", "status", "responsibility", "responsibility_amount", "review", "eft_refs"]
 
 
 def write_report(df: pd.DataFrame, out: Path, insurer_only: pd.DataFrame | None = None) -> dict:
@@ -313,7 +357,7 @@ def write_report(df: pd.DataFrame, out: Path, insurer_only: pd.DataFrame | None 
     cols = [c for c in RECON_COLS if c in df.columns]
     recon = df[cols].copy()
 
-    pivot = pd.pivot_table(df, values="outstanding", index="status", columns="responsibility",
+    pivot = pd.pivot_table(df, values="responsibility_amount", index="status", columns="responsibility",
                            aggfunc="sum", fill_value=0, margins=True, margins_name="Grand Total").round(2)
     counts = df.groupby(["status", "responsibility"]).size().rename("invoices").reset_index()
     by_branch = pd.pivot_table(df, values="outstanding", index="year", columns="branch",
