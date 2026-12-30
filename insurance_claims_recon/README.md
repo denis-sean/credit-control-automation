@@ -75,8 +75,33 @@ python claims_recon.py match \
 python claims_recon.py classify --recon my_recon.xlsx --sheet RECON \
   --columns config/columns_example.json --out output/actioned.xlsx
 
-python -m pytest -q                                  # 15 tests: totals tie, rules, discount split, cleaner
+python -m pytest -q                                  # 18 tests: totals tie, rules, discount split, cleaner
 ```
+
+## One step: `run_recon.py`
+
+Give it a recon, or two/three raw files, and it hands back the finished workbook in your own layout.
+
+| You give it | It does |
+|---|---|
+| A **partially payable** recon (insurer / hospital split columns) | Insurer part as *JHIL to pay*, hospital part on a line directly below in its section (Clinical rejection, No approval, Exclusion, Billing error, Copay not collected), pending management review. Any amount the QA split misses goes on its own highlighted line, so totals always tie. |
+| A **fully paid** recon with a remittance sheet | Credit voucher vs remittance net amount (repeated remittance lines counted once): Fully Paid Allocate, Overpaid, Underpaid, Discount (5% of CV for Jubilee; a discount on the gross is split), Declined - Clinical / No approval / Other, JHIL to pay, Fully Settled from a refreshed system balance. |
+| A **rejected** recon (insurer remarks + hospital status) | Groups the remarks and applies the copay, eligibility, consultation, clinical, no-approval, documents and duplicate rules. Placeholder statuses like "Rejected" count as not yet worked. |
+| **Two or three raw files** (ledger + statement + remittance) | Cleans, matches and classifies them into a recon with the same column names and Summary. |
+
+Every run: fills the hospital's *Remarks* and *Summary* columns plus *Responsibility* and *Responsibility Amount*; keeps lines you already worked; works only your rows when there is an *Action by* column (`--who`); highlights what needs your eye and lists why on a *Review* sheet; adds a *Responsibility check* sheet; and builds the *Summary* pivot (one pivot, double-click to drill down) through Excel when it is installed, or a formula summary otherwise.
+
+```bash
+pip install -r requirements.txt
+python run_recon.py partially_payable.xlsx --who Denis
+python run_recon.py jubilee_fully_paid.xlsx
+python run_recon.py ledger.xlsx statement.xlsx remittance.xlsx --insurer jubilee
+```
+In PyCharm you can instead set `INPUT_FILES` (and `WHO`) at the top of the script and press Run. Copy `config/local_settings_example.json` to `config/local_settings.json` and put your hospital's label and column names in it; that file is git-ignored, so it never reaches GitHub. Wording lives in `WORDING` at the top of the script, so it can change as the rules do.
+
+## Before handing in: `responsibility_check.py`
+
+Checks a worked recon: every invoice's Responsibility Amounts add up to its original outstanding (optionally against the original file), no blank responsibility, remarks that fit the status, and old "Not payable - ..." labels (`--relabel` renames them). It never changes amounts; it saves `<file>_checked.xlsx` with a check sheet, an issues sheet and highlights.
 
 ## Results on the real reconciliation
 

@@ -145,3 +145,92 @@ def test_discount_on_gross_is_split_and_totals_tie():
 def test_nil_current_balance_is_fully_settled():
     r = _one(current_outstanding=0)
     assert r.status == RULES.status["fully_settled"] and r.responsibility == RULES.labels["hospital"]
+
+
+# ---------------------------------------------------------------- responsibility check
+def _mini_recon(path, rows):
+    from openpyxl import Workbook
+    wb = Workbook(); ws = wb.active; ws.title = "recon"
+    import responsibility_check as rc
+    ws.append(["Invoice", "Outstanding Amount", rc.COL_REMARKS, rc.COL_SUMMARY, "Responsibility",
+               "Responsibility Amount"])
+    for r in rows:
+        ws.append(r)
+    wb.save(path)
+
+
+def test_responsibility_check_finds_short_split_and_copied_remark(tmp_path, capsys):
+    import responsibility_check as rc
+    rc.HOSPITAL = "HOSP"
+    f = tmp_path / "r.xlsx"
+    _mini_recon(f, [
+        [2024000001, 4000, "Partially payable. Jubilee to pay balance.", "JHIL to pay", "JUBILEE", 2000],
+        [2024000002, 5000, "Partially payable. Jubilee to pay balance.", "JHIL to pay", "JUBILEE", 3000],
+        [2024000002, 5000, "Partially payable. Jubilee to pay balance.", "Not payable - Clinical", "HOSP", 2000],
+    ])
+    out = rc.check(f, relabel=True)
+    text = capsys.readouterr().out
+    assert "Difference:           -2,000.00" in text
+    assert "Short by 2,000" in text and "remark says the insurer is to pay" in text
+    from openpyxl import load_workbook
+    wb = load_workbook(out)
+    assert wb["recon"]["D4"].value == "Clinical rejection"
+    assert {"Responsibility check", "Issues"} <= set(wb.sheetnames)
+
+
+# ---------------------------------------------------------------- run_recon (one-step script), made-up data
+def _book(path, header, rows, remit=None):
+    from openpyxl import Workbook
+    wb = Workbook(); ws = wb.active; ws.title = "Recon"
+    ws.append(header)
+    for r in rows:
+        ws.append(r)
+    if remit:
+        rs = wb.create_sheet("Remmittance")
+        for r in remit:
+            rs.append(r)
+    wb.save(path)
+
+
+def test_run_recon_partially_payable_splits_and_ties(tmp_path):
+    import run_recon as rr
+    f = tmp_path / "pp.xlsx"
+    H = ["Invoice", "Scheme", "Outstanding Amount", "QA COMMENTS", "JHIL", "Hospital part", "Shared",
+         rr.REMARKS_H, rr.SUMMARY_H, "Responsibility", "Responsibility Amount"]
+    _book(f, H, [
+        [2024000001, "X c/o Jubilee", 5000, "urine test unwarranted", 3000, 2000, 0, None, None, None, None],
+        [2024000002, "X c/o Jubilee", 4000, "not preauthorised", 1000, 2000, 0, None, None, None, None],  # QA split short
+        [2024000003, "X c/o Jubilee", 2500, "", 2500, 0, 0, None, None, None, None],
+    ])
+    out = rr.run_workbook(f, out=tmp_path / "out.xlsx")
+    from openpyxl import load_workbook
+    ws = load_workbook(out)["Recon"]
+    rows = [[c.value for c in r] for r in ws.iter_rows(min_row=2)]
+    assert [r[8] for r in rows[:2]] == ["JHIL to pay", "Clinical rejection"]   # split line directly under
+    assert sum(r[10] for r in rows) == 11500                                       # ties to the outstanding
+    assert not any("not payable" in str(r[7]).lower() for r in rows)
+    assert {"Summary", "Review", "Responsibility check"} <= set(load_workbook(out).sheetnames)
+
+
+def test_run_recon_fully_paid_remittance_and_discount(tmp_path):
+    import run_recon as rr
+    f = tmp_path / "fp.xlsx"
+    H = ["Invoice", "Scheme", "TotalInvoiceAmount", "CreditVoucherAmount", "Outstanding Amount",
+         "PAYMENT_AMOUNT", "DISCOUNT AMOUNT", "DENIED AMOUNT", "JHIL", "Hospital part",
+         rr.REMARKS_H, rr.SUMMARY_H, "Responsibility", "Responsibility Amount"]
+    _book(f, H, [
+        [2024000011, "Y c/o Jubilee", 1000, 1000, 1000, 1000, 0, 0, None, 1000, None, None, None, None],  # in remittance
+        [2024000012, "Y c/o Jubilee", 2000, 1500, 75, 1425, 75, 0, None, 75, None, None, None, None],     # 5% of CV
+        [2024000013, "Y c/o Jubilee", 2200, 2100, 10, 2090, 110, 0, None, 10, None, None, None, None],    # 5% of gross
+        [2024000014, "Y c/o Jubilee", 900, 900, 900, 0, 0, 0, None, 900, None, None, None, None],         # not paid
+    ], remit=[["Invoice No", "Net Amount", "Discount", "Denied"], [2024000011, 1000, 0, 0],
+              [2024000011, 1000, 0, 0]])                                                                   # repeated line
+    out = rr.run_workbook(f, out=tmp_path / "out.xlsx")
+    from openpyxl import load_workbook
+    ws = load_workbook(out)["Recon"]
+    got = [(r[11].value, r[12].value, r[13].value) for r in ws.iter_rows(min_row=2)]
+    H_ = rr.HOSPITAL
+    assert got[0] == ("Fully Paid Allocate", H_, 1000)
+    assert got[1] == ("Discount", H_, 75)
+    assert got[2] == ("Discount", H_, 5) and got[3] == ("Discount on gross", "JUBILEE", 5)
+    assert got[4] == ("JHIL to pay", "JUBILEE", 900)

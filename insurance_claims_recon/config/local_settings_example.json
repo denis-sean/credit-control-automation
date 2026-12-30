@@ -1,0 +1,17 @@
+{
+  "_about": "Copy to local_settings.json and fill in your hospital's names. local_settings.json is git-ignored.",
+  "hospital_label": "HOSPITAL",
+  "hospital_name": "Hospital",
+  "columns": {
+    "hosp_part": [
+      "Hospital part"
+    ],
+    "out_remarks": [
+      "Hospital Remarks"
+    ],
+    "out_summary": [
+      "Hospital Summary"
+    ]
+  },
+  "system_sheet_words": []
+}
